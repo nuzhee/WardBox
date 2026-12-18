@@ -1,6 +1,17 @@
+# Documentation references:
+# base64: https://docs.python.org/3.12/library/base64.html
+# json: https://docs.python.org/3.12/library/json.html
+# os: https://docs.python.org/3.12/library/os.html
+# secrets: https://docs.python.org/3.12/library/secrets.html
+# pathlib: https://docs.python.org/3.12/library/pathlib.html
+# tempfile: https://docs.python.org/3.12/library/tempfile.html
+# cryptography exceptions: https://cryptography.io/en/stable/exceptions/
+# filelock: https://py-filelock.readthedocs.io/en/latest/
+
 import base64
 import json
 import os
+from secrets import compare_digest
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -8,6 +19,9 @@ from cryptography.exceptions import InvalidTag
 from filelock import FileLock, Timeout
 
 from crypto import NONCE_SIZE, SALT_SIZE, decrypt, derive_key, encrypt
+
+
+MIN_MASTER_PASSWORD_LENGTH = 10
 
 
 class VaultError(Exception):
@@ -21,13 +35,16 @@ class Vault:
         self._last_saved = None
 
     def create(self, master_password: str):
-        if not master_password.strip():
-            raise VaultError("Enter your master password.")
+        self._validate_master_password(master_password)
         if self.path.exists():
             raise VaultError("The vault already exists. Unlock it with your master password.")
-        self._salt = os.urandom(SALT_SIZE)
-        self._key = derive_key(master_password, self._salt)
-        self.save([])
+        salt = os.urandom(SALT_SIZE)
+        self._save([], salt, derive_key(master_password, salt))
+
+    @staticmethod
+    def _validate_master_password(password):
+        if len(password) < MIN_MASTER_PASSWORD_LENGTH or not password.strip():
+            raise VaultError(f"Master password must be at least {MIN_MASTER_PASSWORD_LENGTH} characters.")
 
     def open(self, master_password: str):
         raw = self.path.read_bytes()
@@ -53,18 +70,29 @@ class Vault:
         self._last_saved = raw
 
     def save(self, entries):
+        self._save(entries, self._salt, self._key)
+
+    def change_master_password(self, current_password, new_password):
+        if self._last_saved is None:
+            raise VaultError("Unlock the vault first.")
+        self._validate_master_password(new_password)
+        if not compare_digest(derive_key(current_password, self._salt), self._key):
+            raise VaultError("Incorrect current master password.")
+        salt = os.urandom(SALT_SIZE)
+        self._save(self.entries, salt, derive_key(new_password, salt))
+
+    def _save(self, entries, salt, key):
         self._validate_entries(entries)
         nonce = os.urandom(NONCE_SIZE)
         plaintext = json.dumps(entries, ensure_ascii=False)
-        ciphertext = encrypt(self._key, nonce, plaintext.encode("utf-8"))
+        ciphertext = encrypt(key, nonce, plaintext.encode("utf-8"))
         raw = json.dumps({
             "version": 1,
-            "salt": base64.b64encode(self._salt).decode("ascii"),
+            "salt": base64.b64encode(salt).decode("ascii"),
             "nonce": base64.b64encode(nonce).decode("ascii"),
             "ciphertext": base64.b64encode(ciphertext).decode("ascii"),
         }).encode("utf-8")
 
-        #lock across app instances: https://py-filelock.readthedocs.io/en/latest/
         try:
             with FileLock(str(self.path) + ".lock", timeout=0):
                 current = self.path.read_bytes() if self.path.exists() else None
@@ -76,6 +104,8 @@ class Vault:
 
         self._last_saved = raw
         self.entries = entries
+        self._salt = salt
+        self._key = key
 
     @staticmethod
     def _validate_entries(entries):
@@ -98,7 +128,6 @@ class Vault:
             ids.add(entry["id"])
 
     def _replace_file(self, raw: bytes):
-        #replace the vault only after the write succeeds
         with NamedTemporaryFile(dir=self.path.parent, suffix=".vault.tmp", delete=False) as file:
             temp_path = Path(file.name)
         try:

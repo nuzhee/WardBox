@@ -1,3 +1,15 @@
+# Documentation references:
+# CustomTkinter: https://customtkinter.tomschimansky.com/documentation/
+# datetime: https://docs.python.org/3.12/library/datetime.html
+# pathlib: https://docs.python.org/3.12/library/pathlib.html
+# secrets: https://docs.python.org/3.12/library/secrets.html
+# shutil: https://docs.python.org/3.12/library/shutil.html
+# string: https://docs.python.org/3.12/library/string.html
+# tkinter: https://docs.python.org/3.12/library/tkinter.html
+# urllib.parse: https://docs.python.org/3.12/library/urllib.parse.html
+# uuid: https://docs.python.org/3.12/library/uuid.html
+# webbrowser: https://docs.python.org/3.12/library/webbrowser.html
+
 from datetime import date
 from pathlib import Path
 import secrets
@@ -9,7 +21,6 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 import webbrowser
 
-#customtkinter docs: https://customtkinter.tomschimansky.com/documentation/
 import customtkinter as ctk
 
 from vault import MIN_MASTER_PASSWORD_LENGTH, Vault, VaultError
@@ -369,7 +380,6 @@ class PasswordManager(ctk.CTk):
         return messagebox.askyesno("Discard Changes", "Discard your unsaved changes?", parent=self)
 
     def _generate(self):
-        #secrets docs: https://docs.python.org/3.12/library/secrets.html
         alphabet = string.ascii_letters + string.digits + "!@#$%^&*_-+="
         field = self.inputs["password"]
         field.delete(0, "end")
