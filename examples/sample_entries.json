@@ -1,0 +1,8 @@
+[
+  {
+    "id": "demo-1",
+    "service": "Demo Email",
+    "username": "student@example.invalid",
+    "password": "synthetic-demo-only"
+  }
+]
